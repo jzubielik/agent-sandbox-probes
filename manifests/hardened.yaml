@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hardened
+  labels:
+    sandbox-policy: enforced
+---
+# A pod without the gVisor runtime class is rejected at admission.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: require-gvisor
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  validations:
+    - expression: "has(object.spec.runtimeClassName) && object.spec.runtimeClassName == 'gvisor'"
+      message: "pods in this namespace must set runtimeClassName: gvisor"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: require-gvisor
+spec:
+  policyName: require-gvisor
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        sandbox-policy: enforced
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: tpl-hardened
+  namespace: hardened
+spec:
+  # Egress only to the listed destination instead of the whole internet.
+  networkPolicy:
+    # Custom rules replace the default policy, so the router has to be allowed explicitly.
+    ingress:
+      - from:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: agent-sandbox-system
+            podSelector:
+              matchLabels:
+                app: sandbox-router
+        ports:
+          - protocol: TCP
+            port: 8888
+    egress:
+      - to:
+          - ipBlock:
+              cidr: 1.0.0.1/32
+        ports:
+          - protocol: TCP
+            port: 443
+  podTemplate:
+    spec:
+      runtimeClassName: gvisor
+      terminationGracePeriodSeconds: 0
+      containers:
+        - name: main
+          image: registry.k8s.io/agent-sandbox/python-runtime-sandbox:v1.0.12@sha256:a28cf5b846f35f3391977fe6886009d1089875c1cca1ff802be3c3ff87264c47
+          ports:
+            - containerPort: 8888
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8888
+            periodSeconds: 1
+          # With limits the sandbox no longer sees the memory and CPUs of the whole node.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+  name: pool-hardened
+  namespace: hardened
+spec:
+  replicas: 1
+  sandboxTemplateRef:
+    name: tpl-hardened
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxClaim
+metadata:
+  name: gvisor-hardened
+  namespace: hardened
+spec:
+  warmPoolRef:
+    name: pool-hardened

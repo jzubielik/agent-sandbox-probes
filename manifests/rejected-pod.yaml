@@ -1,0 +1,10 @@
+# Used with a server-side dry run: the admission policy must reject it.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-runtime-class
+  namespace: hardened
+spec:
+  containers:
+    - name: main
+      image: registry.k8s.io/agent-sandbox/python-runtime-sandbox:v1.0.12@sha256:a28cf5b846f35f3391977fe6886009d1089875c1cca1ff802be3c3ff87264c47

@@ -1,0 +1,147 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: variants
+---
+# The probed pods all run the command server of the agent-sandbox runtime image, port 8888.
+# runc, plain pod.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: runc-bare
+  namespace: variants
+spec:
+  terminationGracePeriodSeconds: 0
+  containers:
+    - name: main
+      image: registry.k8s.io/agent-sandbox/python-runtime-sandbox:v1.0.12@sha256:a28cf5b846f35f3391977fe6886009d1089875c1cca1ff802be3c3ff87264c47
+      ports:
+        - containerPort: 8888
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 8888
+        periodSeconds: 1
+---
+# runc, plain pod with the seccomp profile of the container runtime.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: runc-seccomp
+  namespace: variants
+spec:
+  terminationGracePeriodSeconds: 0
+  securityContext:
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: main
+      image: registry.k8s.io/agent-sandbox/python-runtime-sandbox:v1.0.12@sha256:a28cf5b846f35f3391977fe6886009d1089875c1cca1ff802be3c3ff87264c47
+      ports:
+        - containerPort: 8888
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 8888
+        periodSeconds: 1
+---
+# gVisor, plain pod.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gvisor-bare
+  namespace: variants
+spec:
+  runtimeClassName: gvisor
+  terminationGracePeriodSeconds: 0
+  containers:
+    - name: main
+      image: registry.k8s.io/agent-sandbox/python-runtime-sandbox:v1.0.12@sha256:a28cf5b846f35f3391977fe6886009d1089875c1cca1ff802be3c3ff87264c47
+      ports:
+        - containerPort: 8888
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 8888
+        periodSeconds: 1
+---
+# runc, sandbox from a template with controller defaults.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: tpl-runc
+  namespace: variants
+spec:
+  podTemplate:
+    spec:
+      terminationGracePeriodSeconds: 0
+      containers:
+        - name: main
+          image: registry.k8s.io/agent-sandbox/python-runtime-sandbox:v1.0.12@sha256:a28cf5b846f35f3391977fe6886009d1089875c1cca1ff802be3c3ff87264c47
+          ports:
+            - containerPort: 8888
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8888
+            periodSeconds: 1
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+  name: pool-runc
+  namespace: variants
+spec:
+  replicas: 1
+  sandboxTemplateRef:
+    name: tpl-runc
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxClaim
+metadata:
+  name: runc-template
+  namespace: variants
+spec:
+  warmPoolRef:
+    name: pool-runc
+---
+# gVisor, sandbox from a template with controller defaults.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: tpl-gvisor
+  namespace: variants
+spec:
+  podTemplate:
+    spec:
+      runtimeClassName: gvisor
+      terminationGracePeriodSeconds: 0
+      containers:
+        - name: main
+          image: registry.k8s.io/agent-sandbox/python-runtime-sandbox:v1.0.12@sha256:a28cf5b846f35f3391977fe6886009d1089875c1cca1ff802be3c3ff87264c47
+          ports:
+            - containerPort: 8888
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8888
+            periodSeconds: 1
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+  name: pool-gvisor
+  namespace: variants
+spec:
+  replicas: 1
+  sandboxTemplateRef:
+    name: tpl-gvisor
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxClaim
+metadata:
+  name: gvisor-template
+  namespace: variants
+spec:
+  warmPoolRef:
+    name: pool-gvisor

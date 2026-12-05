@@ -1,0 +1,7 @@
+# Identity of the client that sends commands through the router; sdk/through_sdk.py requests a
+# token for it with the audience the router accepts.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sandbox-client
+  namespace: default

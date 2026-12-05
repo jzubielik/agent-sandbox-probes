@@ -1,0 +1,37 @@
+# The sandbox router at the commit of agent-sandbox v1.0.12, in its token review mode and with a
+# network policy that admits no pod on the request port.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/kubernetes-sigs/agent-sandbox//sandbox-router/deploy?ref=4863a629bd6ea0c53a70c1712c46058f4b46f81b
+  - client.yaml
+  - tokenreview.yaml
+images:
+  - name: registry.k8s.io/agent-sandbox/sandbox-router-go
+    digest: sha256:d7e49efcb745dc8158b1e654d5acfb4f2bf252831a7b922f9c7ae4732977ff4b
+patches:
+  - target:
+      kind: Deployment
+      name: sandbox-router
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --authz-mode=tokenreview
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --authz-tokenreview-require-token=true
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --authz-tokenreview-audiences=sandbox-router
+  # No namespace carries this label. The client of the SDK connects through the API server
+  # (kubectl port-forward), which a network policy does not govern.
+  - target:
+      kind: NetworkPolicy
+      name: sandbox-router
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/from
+        value:
+          - namespaceSelector:
+              matchLabels:
+                sandbox-router-client: allowed
